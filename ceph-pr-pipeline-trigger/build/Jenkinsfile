@@ -188,7 +188,7 @@ def postStatus(String context, String state, String description, String url) {
   writeFile(
     file: "status.json",
     text: groovy.json.JsonOutput.toJson([
-      state: state, context: context, description: description, target_url: url,
+      state: state, context: "test/" + context, description: description, target_url: url,
     ])
   )
   sh(
@@ -364,13 +364,13 @@ pipeline {
       }
     }
     stage("cancel superseded builds") {
-      when { expression { !skip_reason } }
+      when { expression { !skip_reason && !params.DRY_RUN } }
       steps {
         script { cancelRunningPrBuilds(pr, head_sha, checks) }
       }
     }
     stage("await approval") {
-      when { expression { !skip_reason && !authorized } }
+      when { expression { !skip_reason && !authorized && !params.DRY_RUN } }
       steps {
         script {
           // Leave every applicable check pending so required contexts show
@@ -387,7 +387,7 @@ pipeline {
       }
     }
     stage("trigger pipeline") {
-      when { expression { !skip_reason && authorized } }
+      when { expression { !skip_reason && authorized && !params.DRY_RUN } }
       steps {
         script {
           all_checks.each { key, context ->
@@ -406,6 +406,8 @@ pipeline {
               string(name: "HEAD_SHA", value: head_sha),
               string(name: "TARGET_BRANCH", value: target_branch),
               string(name: "CHECKS", value: checks),
+              string(name: "STATUS_PREFIX", value: "test/"),
+              string(name: "CEPH_BUILD_BRANCH", value: "dashboard-pr-pipeline-leg"),
             ]
           )
           currentBuild.description += " -> " +
