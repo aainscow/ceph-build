@@ -60,8 +60,16 @@ submit_build_status() {
         log_url="$BUILD_URL/consoleFull"
     fi
 
+    # CONTAINER_IMAGE, when set, is the container image this build pushed
+    # ('' for none yet); shaman keeps what it had when it is not set.
+    local container_image=""
+    if [ -n "${CONTAINER_IMAGE+set}" ]; then
+        container_image="\"container_image\":\"$CONTAINER_IMAGE\","
+    fi
+
     cat > $WORKSPACE/build_status.json << EOF
 {
+    $container_image
     "extra":{
         "version":"$vers",
         "root_build_cause":"$ROOT_BUILD_CAUSE",

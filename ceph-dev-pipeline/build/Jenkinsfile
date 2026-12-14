@@ -622,7 +622,18 @@ def doContainerStage() {
     if [ "\$PULP_REGISTRY_UPLOAD" == "true" ]; then
       export REMOVE_LOCAL_IMAGES=false
     fi
-    ./scripts/build_container
+    # Tell shaman which image this cell pushes, so teuthology can tell a
+    # missing container from a ready one. Only for ceph branches whose
+    # container/build.sh writes the image's name out.
+    export CEPH_CONTAINER_PUSHED_IMAGE_FILE=\${WORKSPACE}/pushed_container_image
+    rm -f \$CEPH_CONTAINER_PUSHED_IMAGE_FILE
+    if grep -qs CEPH_CONTAINER_PUSHED_IMAGE_FILE dist/ceph/container/build.sh dist/ceph-${cephver}/container/build.sh; then
+      CONTAINER_IMAGE= ./scripts/update_shaman.sh completed ceph ${os.name} ${os.version_name} ${env.ARCH}
+    fi
+    ./scripts/build_container || exit
+    if [ -s \$CEPH_CONTAINER_PUSHED_IMAGE_FILE ]; then
+      CONTAINER_IMAGE=\$(cat \$CEPH_CONTAINER_PUSHED_IMAGE_FILE) ./scripts/update_shaman.sh completed ceph ${os.name} ${os.version_name} ${env.ARCH}
+    fi
   """
 }
 
@@ -960,6 +971,7 @@ pipeline {
               expression { env.CI_CONTAINER == 'true' && container_distros.contains(env.DIST) }
             }
             environment {
+              SHAMAN_API_KEY = credentials('shaman-api-key')
               CONTAINER_REPO_CREDS = credentials("${env.JOB_NAME == 'cve-pipeline' ? 'quay-int-ci-robot' : 'quay-ceph-io-ceph-ci'}")
             }
             steps {
